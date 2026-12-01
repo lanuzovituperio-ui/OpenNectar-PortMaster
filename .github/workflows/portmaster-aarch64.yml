@@ -1,0 +1,55 @@
+name: PortMaster AArch64 build
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'CMakeLists.txt'
+      - 'BUILD_PORTMASTER.sh'
+      - 'cmake/**'
+      - 'pc_port/**'
+      - 'src/**'
+      - 'include/**'
+      - 'third_party/**'
+      - '.github/workflows/portmaster-aarch64.yml'
+
+jobs:
+  cross-build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Enable ARM64 packages
+        run: |
+          sudo dpkg --add-architecture arm64
+          sudo apt-get update
+
+      - name: Install AArch64 compiler and target graphics/SDL headers
+        run: |
+          sudo apt-get install -y --no-install-recommends \
+            cmake pkg-config binutils gcc-aarch64-linux-gnu \
+            g++-aarch64-linux-gnu libc6-dev-arm64-cross \
+            libsdl2-dev:arm64 libegl1-mesa-dev:arm64 \
+            libgles2-mesa-dev:arm64
+
+      - name: Build PAL version for PortMaster
+        env:
+          PIKMIN_GAME_VERSION: VERSION_GPIP01_00
+          JOBS: '2'
+        run: ./BUILD_PORTMASTER.sh
+
+      - name: Verify target ELF and runtime dependencies
+        run: |
+          file portmaster/opennectar/nectar.aarch64
+          readelf -h portmaster/opennectar/nectar.aarch64 | grep 'Machine:.*AArch64'
+          readelf -d portmaster/opennectar/nectar.aarch64 | grep NEEDED
+
+      - name: Package PortMaster folder
+        run: |
+          chmod +x portmaster/opennectar/OpenNectar.sh
+          tar -czf OpenNectar-PortMaster-aarch64.tar.gz -C portmaster opennectar
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenNectar-PortMaster-aarch64
+          path: OpenNectar-PortMaster-aarch64.tar.gz
